@@ -40,6 +40,7 @@ function App() {
   const [isUsingFallbackLocation, setIsUsingFallbackLocation] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
   const [hasLoginError, setHasLoginError] = useState(false);
 
@@ -133,20 +134,20 @@ function App() {
 
   const handleRegister = ({ name, avatar, email, password }) => {
     signUp({ name, avatar, email, password })
-      .then((res) => {
-        if (res.token) {
-          localStorage.setItem("jwt", res.token);
-          checkToken(res.token)
-            .then((user) => {
-              setCurrentUser(user);
-              setIsLoggedIn(true);
-              navigate("/");
-              closeModal();
-            })
-            .catch((error) => {
-              handleRequestError("Unable to validate registration session.", error);
-            });
+      .then(() => signIn({ email, password }))
+      .then(({ token }) => {
+        if (!token) {
+          throw new Error("Sign-in response did not include a token");
         }
+
+        localStorage.setItem("jwt", token);
+        return checkToken(token);
+      })
+      .then((user) => {
+        setCurrentUser(user);
+        setIsLoggedIn(true);
+        navigate("/");
+        closeModal();
       })
       .catch((error) => {
         handleRequestError("Unable to register account.", error);
@@ -202,18 +203,23 @@ function App() {
   useEffect(() => {
     const token = localStorage.getItem("jwt");
 
-    if (token) {
-      checkToken(token)
-        .then((user) => {
-          setCurrentUser(user);
-          setIsLoggedIn(true);
-        })
-        .catch(() => {
-          localStorage.removeItem("jwt");
-          setCurrentUser(null);
-          setIsLoggedIn(false);
-        });
+    if (!token) {
+      setIsAuthLoading(false);
+      return;
     }
+
+    checkToken(token)
+      .then((user) => {
+        setCurrentUser(user);
+        setIsLoggedIn(true);
+      })
+      .catch((error) => {
+        handleRequestError("Unable to restore login session.", error);
+        localStorage.removeItem("jwt");
+        setCurrentUser(null);
+        setIsLoggedIn(false);
+      })
+      .finally(() => setIsAuthLoading(false));
   }, []);
 
   useEffect(() => {
@@ -278,7 +284,9 @@ function App() {
   }, []);
 
   return (
-    <CurrentUserContext.Provider value={{ currentUser, isLoggedIn }}>
+    <CurrentUserContext.Provider
+      value={{ currentUser, isLoggedIn, isAuthLoading }}
+    >
       <CurrentTemperatureUnitContext.Provider
         value={{ currentTemperatureUnit, handleToggleSwitchChange }}
       >
@@ -298,7 +306,9 @@ function App() {
                     weatherData={weatherData}
                     handleCardClick={handleCardClick}
                     onCardLike={handleCardLike}
-                    clothingItems={clothingItems}
+                    clothingItems={clothingItems.filter(
+                      (item) => item.owner === currentUser?._id,
+                    )}
                   />
                 }
               />

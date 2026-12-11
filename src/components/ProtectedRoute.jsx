@@ -3,7 +3,11 @@ import { Navigate } from "react-router-dom";
 import CurrentUserContext from "../contexts/CurrentUserContext";
 
 function ProtectedRoute({ children }) {
-  const { isLoggedIn } = useContext(CurrentUserContext);
+  const { isLoggedIn, isAuthLoading } = useContext(CurrentUserContext);
+
+  if (isAuthLoading) {
+    return null;
+  }
 
   if (!isLoggedIn) {
     return <Navigate to="/" replace />;
